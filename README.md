@@ -1,0 +1,119 @@
+# HydUni Bus
+
+Mobile-first university bus tracking, permanent QR boarding, and parent safety Progressive Web App (PWA) built for Hyderabad colleges (`Asia/Kolkata`).
+
+## Key V1 Constraints & Capabilities
+
+- **Driver Phone GPS Only**: Real-time bus telemetry is streamed directly from the driver's mobile browser/PWA without dedicated vehicle GPS hardware.
+- **Permanent Printed Bus QR + Short Code**: Buses use permanent printed QR stickers and short alphanumeric codes (`/board/scan?code=...`), not rotating driver-held QR codes.
+- **Push Notifications Only (V1)**: Provider-agnostic `NotificationService` backed by Firebase Cloud Messaging (FCM) with `Asia/Kolkata` quiet hours and rate limits (WhatsApp remains a stub interface).
+- **Roles**:
+  - **Student**: Today's bus & stop ETA, Google Maps live view, camera QR / short-code boarding, absent-today reporting, stop arrival alarm, favorite route.
+  - **Parent**: Linked students' live boarding status, bus tracking & ETA, boarding/absence history, stop arrival alert & favorite route.
+  - **Driver**: Start/end duty trip, phone GPS streaming, optional keep-awake lock, live roster & manual boarding, delay reporting, next-stop progression, route broadcasts, SOS emergency alert.
+  - **Admin**: Live fleet map, broadcasts & SOS inbox, attendance/delay/no-show reports with CSV/PDF export, fleet document expiry reminders, analytics widgets, approvals, routes/stops, bus QR generator, schedules/overrides, CSV import.
+- **Localization Ready**: Default `en` translation catalog under `src/i18n/` structured for future `te` and `hi` locale catalogs.
+
+---
+
+## Prerequisites
+
+- **Node.js** `20+`
+- **PostgreSQL 15+** (or Google Cloud SQL PostgreSQL)
+- **Firebase Project** (Firebase Authentication + Firebase Cloud Messaging)
+- **Google Maps JavaScript API Key** (for live bus & fleet maps)
+
+---
+
+## Environment Configuration
+
+Copy `.env.example` to `.env` and populate values for your environment (never commit `.env`):
+
+```bash
+cp .env.example .env
+```
+
+### Required Server Variables
+
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | HTTP port (`3000` default) |
+| `NODE_ENV` | `development` or `production` |
+| `APP_URL` | Public origin URL (used for QR payload links & metadata) |
+| `APP_TIMEZONE` | Service timezone (`Asia/Kolkata`) |
+| `SESSION_SECRET` | Cookie signing secret (minimum 32 random chars in production) |
+| `SQL_HOST`, `SQL_PORT`, `SQL_DB_NAME`, `SQL_USER`, `SQL_PASSWORD` | PostgreSQL runtime connection settings |
+| `SQL_ADMIN_USER`, `SQL_ADMIN_PASSWORD` | Privileged DB user for `drizzle-kit push` |
+| `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PHONE` | Bootstraps the first matching verified user as `ADMIN` (`APPROVED`) |
+| `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY` | Firebase Admin SDK credentials for ID token verification & FCM dispatch (or set `GOOGLE_APPLICATION_CREDENTIALS`) |
+
+### Client (`VITE_*`) Variables
+
+| Variable | Purpose |
+| --- | --- |
+| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_STORAGE_BUCKET` | Firebase Client SDK config (optional when `firebase-applet-config.json` is present) |
+| `VITE_FIREBASE_VAPID_KEY` | Web Push VAPID public key from Firebase Console -> Cloud Messaging |
+| `VITE_GOOGLE_MAPS_API_KEY` | Google Maps JS API key for `@vis.gl/react-google-maps` |
+
+> Non-secret runtime config defaults live in `src/lib/env.ts` (client) and `src/server/config/env.ts` (server).
+
+---
+
+## Database Setup
+
+Push the Drizzle PostgreSQL schema to your database:
+
+```bash
+npx drizzle-kit push --config=src/db/drizzle.config.ts
+```
+
+Set `INITIAL_ADMIN_PHONE` or `INITIAL_ADMIN_EMAIL` in `.env` before signing in for the first time so the initial Transport Admin account is automatically promoted and approved.
+
+---
+
+## Running Locally
+
+1. **Install dependencies**
+
+   ```bash
+   npm install
+   ```
+
+2. **Start development server** (Express API + Vite middleware on port `3000`)
+
+   ```bash
+   npm run dev
+   ```
+
+   Open `http://localhost:3000` in your browser.
+
+3. **Type-check**
+
+   ```bash
+   npm run lint
+   ```
+
+4. **Production build & start**
+
+   ```bash
+   npm run build
+   npm start
+   ```
+
+---
+
+## Firebase Auth & Web Push (FCM) Setup
+
+1. Enable **Phone** and/or **Email/Password** / **Google** sign-in providers in Firebase Console -> Authentication -> Sign-in method.
+2. Add your local/production domain under Firebase Console -> Authentication -> Settings -> Authorized domains.
+3. Under Firebase Console -> Project Settings -> Cloud Messaging -> Web Push certificates, generate a key pair and set `VITE_FIREBASE_VAPID_KEY`.
+4. Ensure Firebase Admin service account credentials are provided on the server so `/api/notifications/dispatch` and driver/admin alerts can send real FCM web push messages.
+
+---
+
+## PWA & Offline Behavior
+
+- Web App Manifest (`/manifest.webmanifest`) and Workbox service worker are generated by `vite-plugin-pwa` in `vite.config.ts`.
+- App icons reside in `public/` (`pwa-192x192.png`, `pwa-512x512.png`, `pwa-maskable-512x512.png`, `apple-touch-icon.png`, `icon.svg`).
+- `OfflineIndicator` (`src/components/PwaControls.tsx`) uses `useOnlineStatus` (`src/lib/useOnlineStatus.ts`) to display an offline status banner when connectivity drops and a brief confirmation when connection returns.
+- Reusable `EmptyState` (`src/components/EmptyState.tsx`) handles unpopulated Student, Parent, Driver, and Notification views cleanly.

@@ -1,0 +1,662 @@
+// HydUni Bus — PostgreSQL Database Schema (Prisma)
+// Timezone standard: Asia/Kolkata (IST, UTC+05:30).
+// Operational dates use @db.Date in IST; all event timestamps use @db.Timestamptz(6).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum RoleCode {
+  ADMIN
+  DRIVER
+  STUDENT
+  PARENT
+}
+
+enum LocaleCode {
+  en
+  te
+  hi
+}
+
+enum PassStatus {
+  ACTIVE
+  SUSPENDED
+  EXPIRED
+}
+
+enum DriverStatus {
+  ACTIVE
+  ON_LEAVE
+  SUSPENDED
+}
+
+enum ParentRelationship {
+  MOTHER
+  FATHER
+  GUARDIAN
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REVOKED
+}
+
+enum BusStatus {
+  OPERATIONAL
+  MAINTENANCE
+  RETIRED
+}
+
+enum TripDirection {
+  TO_CAMPUS
+  FROM_CAMPUS
+}
+
+enum TripStatus {
+  SCHEDULED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum AbsenceScope {
+  TO_CAMPUS
+  FROM_CAMPUS
+  BOTH
+}
+
+enum BoardingMethod {
+  QR_SCAN
+  SHORT_CODE
+  DRIVER_MANUAL
+}
+
+enum BoardingStatus {
+  BOARDED
+  REJECTED
+  ALIGHTED
+}
+
+enum BoardingRejectionReason {
+  TRIP_NOT_ACTIVE
+  BUS_MISMATCH
+  QR_VERSION_STALE
+  STUDENT_INELIGIBLE
+  PASS_EXPIRED_OR_SUSPENDED
+  WRONG_COLLEGE
+  ALREADY_BOARDED
+  PROXIMITY_FAILED
+  GPS_STALE
+  BUS_AT_CAPACITY
+}
+
+enum NotificationChannel {
+  PUSH_FCM
+}
+
+enum NotificationType {
+  TRIP_STARTED
+  BUS_APPROACHING
+  SUBSTITUTE_BUS
+  BOARDING_CONFIRMED
+  TRIP_DELAYED
+  TRIP_COMPLETED
+  SOS_ALERT
+  DOCUMENT_EXPIRY
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum IncidentType {
+  SOS
+  BREAKDOWN
+  ACCIDENT
+  TRAFFIC_DELAY
+  MEDICAL
+  DISCIPLINE
+  OTHER
+}
+
+enum IncidentSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IncidentStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+  FALSE_ALARM
+}
+
+enum DocumentType {
+  FITNESS_CERTIFICATE
+  INSURANCE
+  PUC
+  PERMIT
+  ROAD_TAX
+  DRIVER_LICENSE
+  DRIVER_BADGE
+}
+
+enum DocumentStatus {
+  VALID
+  EXPIRING_SOON
+  EXPIRED
+}
+
+// ---------------------------------------------------------------------------
+// Identity, Roles & Multi-Tenant College Root
+// ---------------------------------------------------------------------------
+
+model College {
+  id                       String    @id @default(uuid()) @db.Uuid
+  code                     String    @unique @db.VarChar(24) // e.g., CBIT, VNRVJIET
+  name                     String    @db.VarChar(160)
+  localizedNames           Json?     @map("localized_names") // { en, te?, hi? }
+  timezone                 String    @default("Asia/Kolkata") @db.VarChar(40)
+  campusLat                Decimal   @map("campus_lat") @db.Decimal(9, 6)
+  campusLng                Decimal   @map("campus_lng") @db.Decimal(9, 6)
+  defaultProximityRadiusM  Int       @default(150) @map("default_proximity_radius_m")
+  requireBoardingProximity Boolean   @default(false) @map("require_boarding_proximity")
+  isActive                 Boolean   @default(true) @map("is_active")
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  userRoles       UserRole[]
+  students        StudentProfile[]
+  drivers         DriverProfile[]
+  buses           Bus[]
+  routes          Route[]
+  stops           Stop[]
+  schedules       Schedule[]
+  trips           Trip[]
+  absences        StudentAbsence[]
+  boardingRecords BoardingRecord[]
+  notifications   Notification[]
+  incidents       Incident[]
+  documents       DocumentExpiry[]
+
+  @@map("colleges")
+}
+
+model Role {
+  id          String     @id @default(uuid()) @db.Uuid
+  code        RoleCode   @unique
+  name        String     @db.VarChar(60)
+  description String?    @db.VarChar(255)
+  userRoles   UserRole[]
+
+  @@map("roles")
+}
+
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  phoneE164       String     @unique @map("phone_e164") @db.VarChar(20) // e.g., +919876543210
+  email           String?    @unique @db.VarChar(255)
+  fullName        String     @map("full_name") @db.VarChar(120)
+  preferredLocale LocaleCode @default(en) @map("preferred_locale")
+  fcmToken        String?    @map("fcm_token") @db.Text
+  pushEnabled     Boolean    @default(true) @map("push_enabled")
+  isActive        Boolean    @default(true) @map("is_active")
+  lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  roles                 UserRole[]
+  studentProfile        StudentProfile?
+  driverProfile         DriverProfile?
+  parentLinks           ParentLink[]     @relation("ParentUser")
+  reportedAbsences      StudentAbsence[] @relation("AbsenceReporter")
+  recordedBoardings     BoardingRecord[] @relation("BoardingRecorder")
+  notifications         Notification[]
+  reportedIncidents     Incident[]       @relation("IncidentReporter")
+  acknowledgedIncidents Incident[]       @relation("IncidentAcknowledger")
+  resolvedIncidents     Incident[]       @relation("IncidentResolver")
+  verifiedDocuments     DocumentExpiry[] @relation("DocumentVerifier")
+
+  @@index([isActive])
+  @@map("users")
+}
+
+model UserRole {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  roleId    String   @map("role_id") @db.Uuid
+  collegeId String   @map("college_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role    Role    @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  college College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId, collegeId])
+  @@index([collegeId, roleId])
+  @@map("user_roles")
+}
+
+// ---------------------------------------------------------------------------
+// Role Profiles (Student, ParentLink, Driver)
+// ---------------------------------------------------------------------------
+
+model StudentProfile {
+  id                    String     @id @default(uuid()) @db.Uuid
+  userId                String     @unique @map("user_id") @db.Uuid
+  collegeId             String     @map("college_id") @db.Uuid
+  rollNumber            String     @map("roll_number") @db.VarChar(40)
+  department            String?    @db.VarChar(80)
+  academicYear          Int?       @map("academic_year")
+  assignedRouteId       String?    @map("assigned_route_id") @db.Uuid
+  assignedStopId        String?    @map("assigned_stop_id") @db.Uuid
+  passStatus            PassStatus @default(ACTIVE) @map("pass_status")
+  passValidUntil        DateTime?  @map("pass_valid_until") @db.Date
+  allowAnyRouteFallback Boolean    @default(false) @map("allow_any_route_fallback")
+  createdAt             DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college         College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  assignedRoute   Route?           @relation(fields: [assignedRouteId], references: [id], onDelete: SetNull)
+  assignedStop    Stop?            @relation(fields: [assignedStopId], references: [id], onDelete: SetNull)
+  parentLinks     ParentLink[]
+  absences        StudentAbsence[]
+  boardingRecords BoardingRecord[]
+
+  @@unique([collegeId, rollNumber])
+  @@index([collegeId, assignedRouteId, passStatus])
+  @@index([assignedStopId])
+  @@map("student_profiles")
+}
+
+model ParentLink {
+  id                  String             @id @default(uuid()) @db.Uuid
+  parentUserId        String             @map("parent_user_id") @db.Uuid
+  studentId           String             @map("student_id") @db.Uuid
+  relationship        ParentRelationship @default(GUARDIAN)
+  verificationStatus  VerificationStatus @default(PENDING) @map("verification_status")
+  isPrimary           Boolean            @default(false) @map("is_primary")
+  notifyOnTripStart   Boolean            @default(true) @map("notify_on_trip_start")
+  notifyOnBoarding    Boolean            @default(true) @map("notify_on_boarding")
+  notifyOnSos         Boolean            @default(true) @map("notify_on_sos")
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  parentUser User           @relation("ParentUser", fields: [parentUserId], references: [id], onDelete: Cascade)
+  student    StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([parentUserId, studentId])
+  @@index([studentId, verificationStatus])
+  @@map("parent_links")
+}
+
+model DriverProfile {
+  id                String       @id @default(uuid()) @db.Uuid
+  userId            String       @unique @map("user_id") @db.Uuid
+  collegeId         String       @map("college_id") @db.Uuid
+  employeeCode      String       @map("employee_code") @db.VarChar(40)
+  licenseNumber     String       @unique @map("license_number") @db.VarChar(40)
+  licenseExpiryDate DateTime     @map("license_expiry_date") @db.Date
+  badgeNumber       String?      @map("badge_number") @db.VarChar(40)
+  status            DriverStatus @default(ACTIVE)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college          College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  defaultRoutes    Route[]
+  schedules        Schedule[]
+  plannedTrips     Trip[]           @relation("PlannedDriver")
+  actualTrips      Trip[]           @relation("ActualDriver")
+  documents        DocumentExpiry[]
+
+  @@unique([collegeId, employeeCode])
+  @@index([collegeId, status])
+  @@map("driver_profiles")
+}
+
+// ---------------------------------------------------------------------------
+// Fleet, Permanent QR, Routes & Stops
+// ---------------------------------------------------------------------------
+
+model Bus {
+  id             String    @id @default(uuid()) @db.Uuid
+  collegeId      String    @map("college_id") @db.Uuid
+  registrationNo String    @unique @map("registration_no") @db.VarChar(24) // e.g., TS09UC1234
+  fleetNumber    String    @map("fleet_number") @db.VarChar(24)
+  publicCode     String    @unique @map("public_code") @db.VarChar(16) // Printed short code & QR lookup
+  qrVersion      Int       @default(1) @map("qr_version") // Increment to invalidate lost/tampered stickers
+  capacity       Int
+  status         BusStatus @default(OPERATIONAL)
+  isActive       Boolean   @default(true) @map("is_active")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  college         College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  defaultRoutes   Route[]
+  schedules       Schedule[]
+  plannedTrips    Trip[]           @relation("PlannedBus")
+  actualTrips     Trip[]           @relation("ActualBus")
+  boardingRecords BoardingRecord[]
+  incidents       Incident[]
+  documents       DocumentExpiry[]
+
+  @@unique([collegeId, fleetNumber])
+  @@index([collegeId, status, isActive])
+  @@map("buses")
+}
+
+model Stop {
+  id              String   @id @default(uuid()) @db.Uuid
+  collegeId       String   @map("college_id") @db.Uuid
+  code            String   @db.VarChar(24)
+  name            String   @db.VarChar(140)
+  localizedNames  Json?    @map("localized_names") // { en, te?, hi? }
+  landmark        String?  @db.VarChar(160)
+  latitude        Decimal  @db.Decimal(9, 6)
+  longitude       Decimal  @db.Decimal(9, 6)
+  geofenceRadiusM Int      @default(100) @map("geofence_radius_m")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  college         College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  routeStops      RouteStop[]
+  students        StudentProfile[]
+  boardingRecords BoardingRecord[]
+
+  @@unique([collegeId, code])
+  @@index([collegeId, isActive])
+  @@map("stops")
+}
+
+model Route {
+  id              String        @id @default(uuid()) @db.Uuid
+  collegeId       String        @map("college_id") @db.Uuid
+  code            String        @db.VarChar(24)
+  name            String        @db.VarChar(140)
+  localizedNames  Json?         @map("localized_names") // { en, te?, hi? }
+  direction       TripDirection
+  defaultBusId    String?       @map("default_bus_id") @db.Uuid
+  defaultDriverId String?       @map("default_driver_id") @db.Uuid
+  isActive        Boolean       @default(true) @map("is_active")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  college       College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  defaultBus    Bus?             @relation(fields: [defaultBusId], references: [id], onDelete: SetNull)
+  defaultDriver DriverProfile?   @relation(fields: [defaultDriverId], references: [id], onDelete: SetNull)
+  routeStops    RouteStop[]
+  schedules     Schedule[]
+  trips         Trip[]
+  students      StudentProfile[]
+
+  @@unique([collegeId, code])
+  @@index([collegeId, isActive, direction])
+  @@map("routes")
+}
+
+model RouteStop {
+  id                     String  @id @default(uuid()) @db.Uuid
+  routeId                String  @map("route_id") @db.Uuid
+  stopId                 String  @map("stop_id") @db.Uuid
+  stopOrder              Int     @map("stop_order")
+  offsetMinutesFromStart Int     @map("offset_minutes_from_start")
+  isPickupAllowed        Boolean @default(true) @map("is_pickup_allowed")
+  isDropAllowed          Boolean @default(true) @map("is_drop_allowed")
+
+  route Route @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  stop  Stop  @relation(fields: [stopId], references: [id], onDelete: Restrict)
+
+  @@unique([routeId, stopOrder])
+  @@unique([routeId, stopId])
+  @@index([stopId])
+  @@map("route_stops")
+}
+
+// ---------------------------------------------------------------------------
+// Scheduling, Trips, Driver Phone GPS, Absences & QR Boarding
+// ---------------------------------------------------------------------------
+
+model Schedule {
+  id               String        @id @default(uuid()) @db.Uuid
+  collegeId        String        @map("college_id") @db.Uuid
+  routeId          String        @map("route_id") @db.Uuid
+  busId            String        @map("bus_id") @db.Uuid
+  driverId         String        @map("driver_id") @db.Uuid
+  direction        TripDirection
+  departureTimeIst String        @map("departure_time_ist") @db.VarChar(5) // "HH:mm" in Asia/Kolkata
+  activeDays       Int[]         @map("active_days") // ISO weekday numbers 1 (Mon) .. 7 (Sun)
+  effectiveFrom    DateTime      @map("effective_from") @db.Date
+  effectiveTo      DateTime?     @map("effective_to") @db.Date
+  isActive         Boolean       @default(true) @map("is_active")
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  college College       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  route   Route         @relation(fields: [routeId], references: [id], onDelete: Restrict)
+  bus     Bus           @relation(fields: [busId], references: [id], onDelete: Restrict)
+  driver  DriverProfile @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  trips   Trip[]
+
+  @@index([collegeId, isActive])
+  @@index([routeId, isActive])
+  @@map("schedules")
+}
+
+model Trip {
+  id                String        @id @default(uuid()) @db.Uuid
+  collegeId         String        @map("college_id") @db.Uuid
+  scheduleId        String?       @map("schedule_id") @db.Uuid
+  routeId           String        @map("route_id") @db.Uuid
+  serviceDate       DateTime      @map("service_date") @db.Date // Calendar date in Asia/Kolkata
+  direction         TripDirection
+  status            TripStatus    @default(SCHEDULED)
+  plannedBusId      String        @map("planned_bus_id") @db.Uuid
+  actualBusId       String        @map("actual_bus_id") @db.Uuid // Differs from plannedBusId when substitute bus assigned
+  substituteReason  String?       @map("substitute_reason") @db.VarChar(200)
+  plannedDriverId   String        @map("planned_driver_id") @db.Uuid
+  actualDriverId    String        @map("actual_driver_id") @db.Uuid
+  scheduledStartAt  DateTime      @map("scheduled_start_at") @db.Timestamptz(6)
+  startedAt         DateTime?     @map("started_at") @db.Timestamptz(6)
+  completedAt       DateTime?     @map("completed_at") @db.Timestamptz(6)
+  cancelledAt       DateTime?     @map("cancelled_at") @db.Timestamptz(6)
+  // Latest driver phone GPS snapshot (no vehicle GPS hardware)
+  lastLat           Decimal?      @map("last_lat") @db.Decimal(9, 6)
+  lastLng           Decimal?      @map("last_lng") @db.Decimal(9, 6)
+  lastGpsAccuracyM  Int?          @map("last_gps_accuracy_m")
+  lastSpeedMps      Decimal?      @map("last_speed_mps") @db.Decimal(6, 2)
+  lastHeadingDeg    Int?          @map("last_heading_deg")
+  lastGpsAt         DateTime?     @map("last_gps_at") @db.Timestamptz(6)
+  currentStopOrder  Int?          @map("current_stop_order")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  college         College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  schedule        Schedule?        @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  route           Route            @relation(fields: [routeId], references: [id], onDelete: Restrict)
+  plannedBus      Bus              @relation("PlannedBus", fields: [plannedBusId], references: [id], onDelete: Restrict)
+  actualBus       Bus              @relation("ActualBus", fields: [actualBusId], references: [id], onDelete: Restrict)
+  plannedDriver   DriverProfile    @relation("PlannedDriver", fields: [plannedDriverId], references: [id], onDelete: Restrict)
+  actualDriver    DriverProfile    @relation("ActualDriver", fields: [actualDriverId], references: [id], onDelete: Restrict)
+  boardingRecords BoardingRecord[]
+  absences        StudentAbsence[]
+  notifications   Notification[]
+  incidents       Incident[]
+
+  @@unique([scheduleId, serviceDate])
+  @@index([collegeId, serviceDate, status])
+  @@index([actualBusId, status])
+  @@index([actualDriverId, status])
+  @@index([routeId, serviceDate])
+  @@map("trips")
+}
+
+model StudentAbsence {
+  id               String       @id @default(uuid()) @db.Uuid
+  collegeId        String       @map("college_id") @db.Uuid
+  studentId        String       @map("student_id") @db.Uuid
+  serviceDate      DateTime     @map("service_date") @db.Date // Asia/Kolkata date
+  scope            AbsenceScope @default(BOTH)
+  tripId           String?      @map("trip_id") @db.Uuid
+  reportedByUserId String       @map("reported_by_user_id") @db.Uuid
+  reason           String?      @db.VarChar(200)
+  revokedAt        DateTime?    @map("revoked_at") @db.Timestamptz(6)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  college        College        @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  student        StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  trip           Trip?          @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  reportedByUser User           @relation("AbsenceReporter", fields: [reportedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([collegeId, serviceDate, revokedAt])
+  @@index([studentId, serviceDate])
+  @@index([tripId])
+  @@map("student_absences")
+}
+
+model BoardingRecord {
+  id                 String                   @id @default(uuid()) @db.Uuid
+  collegeId          String                   @map("college_id") @db.Uuid
+  tripId             String                   @map("trip_id") @db.Uuid
+  studentId          String                   @map("student_id") @db.Uuid
+  busId              String                   @map("bus_id") @db.Uuid
+  stopId             String?                  @map("stop_id") @db.Uuid
+  method             BoardingMethod
+  scannedPublicCode  String?                  @map("scanned_public_code") @db.VarChar(16)
+  scannedQrVersion   Int?                     @map("scanned_qr_version")
+  status             BoardingStatus
+  rejectionReason    BoardingRejectionReason? @map("rejection_reason")
+  studentLat         Decimal?                 @map("student_lat") @db.Decimal(9, 6)
+  studentLng         Decimal?                 @map("student_lng") @db.Decimal(9, 6)
+  busLat             Decimal?                 @map("bus_lat") @db.Decimal(9, 6)
+  busLng             Decimal?                 @map("bus_lng") @db.Decimal(9, 6)
+  distanceToBusM     Int?                     @map("distance_to_bus_m")
+  proximityVerified  Boolean                  @default(false) @map("proximity_verified")
+  recordedByUserId   String                   @map("recorded_by_user_id") @db.Uuid
+  boardedAt          DateTime                 @default(now()) @map("boarded_at") @db.Timestamptz(6)
+
+  college        College        @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  trip           Trip           @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  student        StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  bus            Bus            @relation(fields: [busId], references: [id], onDelete: Restrict)
+  stop           Stop?          @relation(fields: [stopId], references: [id], onDelete: SetNull)
+  recordedByUser User           @relation("BoardingRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  // Note: Partial unique index (trip_id, student_id) WHERE status = 'BOARDED' enforced in SQL migration.
+  @@index([tripId, status, boardedAt])
+  @@index([studentId, boardedAt])
+  @@index([collegeId, boardedAt])
+  @@map("boarding_records")
+}
+
+// ---------------------------------------------------------------------------
+// Notifications (FCM Push Only in V1), Incidents/SOS & Document Expiry
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id              String              @id @default(uuid()) @db.Uuid
+  collegeId       String              @map("college_id") @db.Uuid
+  recipientUserId String              @map("recipient_user_id") @db.Uuid
+  tripId          String?             @map("trip_id") @db.Uuid
+  incidentId      String?             @map("incident_id") @db.Uuid
+  type            NotificationType
+  channel         NotificationChannel @default(PUSH_FCM)
+  title           String              @db.VarChar(140)
+  body            String              @db.VarChar(500)
+  dataPayload     Json?               @map("data_payload")
+  fcmMessageId    String?             @map("fcm_message_id") @db.VarChar(200)
+  deliveryStatus  DeliveryStatus      @default(PENDING) @map("delivery_status")
+  errorMessage    String?             @map("error_message") @db.VarChar(255)
+  sentAt          DateTime?           @map("sent_at") @db.Timestamptz(6)
+  readAt          DateTime?           @map("read_at") @db.Timestamptz(6)
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  college       College   @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  recipientUser User      @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+  trip          Trip?     @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  incident      Incident? @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+
+  @@index([recipientUserId, readAt, createdAt])
+  @@index([deliveryStatus, createdAt])
+  @@index([tripId])
+  @@map("notifications")
+}
+
+model Incident {
+  id                   String           @id @default(uuid()) @db.Uuid
+  collegeId            String           @map("college_id") @db.Uuid
+  tripId               String?          @map("trip_id") @db.Uuid
+  busId                String?          @map("bus_id") @db.Uuid
+  reportedByUserId     String           @map("reported_by_user_id") @db.Uuid
+  type                 IncidentType
+  severity             IncidentSeverity @default(HIGH)
+  status               IncidentStatus   @default(OPEN)
+  description          String           @db.Text
+  latitude             Decimal?         @db.Decimal(9, 6)
+  longitude            Decimal?         @db.Decimal(9, 6)
+  acknowledgedByUserId String?          @map("acknowledged_by_user_id") @db.Uuid
+  acknowledgedAt       DateTime?        @map("acknowledged_at") @db.Timestamptz(6)
+  resolvedByUserId     String?          @map("resolved_by_user_id") @db.Uuid
+  resolvedAt           DateTime?        @map("resolved_at") @db.Timestamptz(6)
+  resolutionNotes      String?          @map("resolution_notes") @db.Text
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  college            College        @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  trip               Trip?          @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  bus                Bus?           @relation(fields: [busId], references: [id], onDelete: SetNull)
+  reportedByUser     User           @relation("IncidentReporter", fields: [reportedByUserId], references: [id], onDelete: Restrict)
+  acknowledgedByUser User?          @relation("IncidentAcknowledger", fields: [acknowledgedByUserId], references: [id], onDelete: SetNull)
+  resolvedByUser     User?          @relation("IncidentResolver", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  notifications      Notification[]
+
+  @@index([collegeId, status, severity, createdAt])
+  @@index([tripId])
+  @@map("incidents")
+}
+
+model DocumentExpiry {
+  id               String         @id @default(uuid()) @db.Uuid
+  collegeId        String         @map("college_id") @db.Uuid
+  busId            String?        @map("bus_id") @db.Uuid
+  driverId         String?        @map("driver_id") @db.Uuid
+  documentType     DocumentType   @map("document_type")
+  documentNumber   String?        @map("document_number") @db.VarChar(80)
+  issuedDate       DateTime?      @map("issued_date") @db.Date
+  expiryDate       DateTime       @map("expiry_date") @db.Date
+  alertBeforeDays  Int            @default(30) @map("alert_before_days")
+  status           DocumentStatus @default(VALID)
+  documentUrl      String?        @map("document_url") @db.Text
+  lastAlertSentAt  DateTime?      @map("last_alert_sent_at") @db.Timestamptz(6)
+  verifiedByUserId String?        @map("verified_by_user_id") @db.Uuid
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  college        College        @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  bus            Bus?           @relation(fields: [busId], references: [id], onDelete: Cascade)
+  driver         DriverProfile? @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  verifiedByUser User?          @relation("DocumentVerifier", fields: [verifiedByUserId], references: [id], onDelete: SetNull)
+
+  // Note: CHECK (num_nonnulls(bus_id, driver_id) = 1) enforced in SQL migration.
+  @@index([collegeId, expiryDate, status])
+  @@index([busId, documentType])
+  @@index([driverId, documentType])
+  @@map("document_expiries")
+}

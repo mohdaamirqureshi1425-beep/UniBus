@@ -1,0 +1,146 @@
+export enum RoleCode {
+  ADMIN = 'ADMIN',
+  DRIVER = 'DRIVER',
+  STUDENT = 'STUDENT',
+  PARENT = 'PARENT',
+}
+
+export enum LocaleCode {
+  EN = 'en',
+  TE = 'te',
+  HI = 'hi',
+}
+
+export enum PassStatus {
+  ACTIVE = 'ACTIVE',
+  SUSPENDED = 'SUSPENDED',
+  EXPIRED = 'EXPIRED',
+}
+
+export enum DriverStatus {
+  ACTIVE = 'ACTIVE',
+  ON_LEAVE = 'ON_LEAVE',
+  SUSPENDED = 'SUSPENDED',
+}
+
+export enum ParentRelationship {
+  MOTHER = 'MOTHER',
+  FATHER = 'FATHER',
+  GUARDIAN = 'GUARDIAN',
+}
+
+export enum VerificationStatus {
+  PENDING = 'PENDING',
+  VERIFIED = 'VERIFIED',
+  REVOKED = 'REVOKED',
+}
+
+export enum BusStatus {
+  OPERATIONAL = 'OPERATIONAL',
+  MAINTENANCE = 'MAINTENANCE',
+  RETIRED = 'RETIRED',
+}
+
+export enum TripDirection {
+  TO_CAMPUS = 'TO_CAMPUS',
+  FROM_CAMPUS = 'FROM_CAMPUS',
+}
+
+export enum TripStatus {
+  SCHEDULED = 'SCHEDULED',
+  ACTIVE = 'ACTIVE',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum AbsenceScope {
+  TO_CAMPUS = 'TO_CAMPUS',
+  FROM_CAMPUS = 'FROM_CAMPUS',
+  BOTH = 'BOTH',
+}
+
+export enum BoardingMethod {
+  QR_SCAN = 'QR_SCAN',
+  SHORT_CODE = 'SHORT_CODE',
+  DRIVER_MANUAL = 'DRIVER_MANUAL',
+}
+
+export enum BoardingStatus {
+  BOARDED = 'BOARDED',
+  REJECTED = 'REJECTED',
+  ALIGHTED = 'ALIGHTED',
+}
+
+export enum BoardingRejectionReason {
+  TRIP_NOT_ACTIVE = 'TRIP_NOT_ACTIVE',
+  BUS_MISMATCH = 'BUS_MISMATCH',
+  QR_VERSION_STALE = 'QR_VERSION_STALE',
+  STUDENT_INELIGIBLE = 'STUDENT_INELIGIBLE',
+  PASS_EXPIRED_OR_SUSPENDED = 'PASS_EXPIRED_OR_SUSPENDED',
+  WRONG_COLLEGE = 'WRONG_COLLEGE',
+  ALREADY_BOARDED = 'ALREADY_BOARDED',
+  PROXIMITY_FAILED = 'PROXIMITY_FAILED',
+  GPS_STALE = 'GPS_STALE',
+  BUS_AT_CAPACITY = 'BUS_AT_CAPACITY',
+}
+
+export enum NotificationChannel {
+  PUSH_FCM = 'PUSH_FCM',
+}
+
+export enum NotificationType {
+  TRIP_STARTED = 'TRIP_STARTED',
+  BUS_APPROACHING = 'BUS_APPROACHING',
+  SUBSTITUTE_BUS = 'SUBSTITUTE_BUS',
+  BOARDING_CONFIRMED = 'BOARDING_CONFIRMED',
+  TRIP_DELAYED = 'TRIP_DELAYED',
+  TRIP_COMPLETED = 'TRIP_COMPLETED',
+  SOS_ALERT = 'SOS_ALERT',
+  DOCUMENT_EXPIRY = 'DOCUMENT_EXPIRY',
+}
+
+export enum DeliveryStatus {
+  PENDING = 'PENDING',
+  SENT = 'SENT',
+  FAILED = 'FAILED',
+}
+
+export enum IncidentType {
+  SOS = 'SOS',
+  BREAKDOWN = 'BREAKDOWN',
+  ACCIDENT = 'ACCIDENT',
+  TRAFFIC_DELAY = 'TRAFFIC_DELAY',
+  MEDICAL = 'MEDICAL',
+  DISCIPLINE = 'DISCIPLINE',
+  OTHER = 'OTHER',
+}
+
+export enum IncidentSeverity {
+  LOW = 'LOW',
+  MEDIUM = 'MEDIUM',
+  HIGH = 'HIGH',
+  CRITICAL = 'CRITICAL',
+}
+
+export enum IncidentStatus {
+  OPEN = 'OPEN',
+  ACKNOWLEDGED = 'ACKNOWLEDGED',
+  RESOLVED = 'RESOLVED',
+  FALSE_ALARM = 'FALSE_ALARM',
+}
+
+export enum DocumentType {
+  FITNESS_CERTIFICATE = 'FITNESS_CERTIFICATE',
+  INSURANCE = 'INSURANCE',
+  PUC = 'PUC',
+  PERMIT = 'PERMIT',
+  ROAD_TAX = 'ROAD_TAX',
+  DRIVER_LICENSE = 'DRIVER_LICENSE',
+  DRIVER_BADGE = 'DRIVER_BADGE',
+}
+
+export enum DocumentStatus {
+  VALID = 'VALID',
+  EXPIRING_SOON = 'EXPIRING_SOON',
+  EXPIRED = 'EXPIRED',
+}
