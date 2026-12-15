@@ -1,6 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '../../db/index.ts';
 import {
+  colleges,
   driverProfiles,
   parentLinks,
   roles,
@@ -11,7 +12,9 @@ import {
   userRoles,
   users,
 } from '../../db/schema.ts';
+import { generateTemporaryPassword, hashPassword } from '../auth/password.ts';
 import { AppError } from '../errors.ts';
+import { sendStudentApprovalEmail, type EmailDeliveryResult } from '../notifications/emailService.ts';
 
 async function grantCollegeRole(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
@@ -69,6 +72,7 @@ export async function listApprovalsAction(
         stopName: stops.name,
         passStatus: studentProfiles.passStatus,
         passValidUntil: studentProfiles.passValidUntil,
+        feesPaid: studentProfiles.feesPaid,
         approvalStatus: studentProfiles.approvalStatus,
         reviewNotes: studentProfiles.reviewNotes,
         reviewedAt: studentProfiles.reviewedAt,
@@ -191,6 +195,7 @@ export async function reviewStudentApprovalAction(
   studentId: string,
   input: {
     decision: 'APPROVE' | 'REJECT';
+    feesPaid?: boolean;
     assignedRouteId?: string | null;
     assignedStopId?: string | null;
     passValidUntil?: string | null;
@@ -206,6 +211,16 @@ export async function reviewStudentApprovalAction(
 
     if (!existing) {
       throw new AppError(404, 'STUDENT_NOT_FOUND', 'Student profile not found for this college.');
+    }
+
+    const approved = input.decision === 'APPROVE';
+    const nextFeesPaid = input.feesPaid !== undefined ? input.feesPaid : existing.feesPaid;
+    if (approved && !nextFeesPaid) {
+      throw new AppError(
+        400,
+        'FEES_NOT_VERIFIED',
+        'Confirm that student fees have been paid before approving this ID.'
+      );
     }
 
     const targetRouteId =
@@ -224,7 +239,19 @@ export async function reviewStudentApprovalAction(
       }
     }
 
-    const approved = input.decision === 'APPROVE';
+    const [studentUser] = await db
+      .select({ id: users.id, fullName: users.fullName, email: users.email })
+      .from(users)
+      .where(eq(users.id, existing.userId))
+      .limit(1);
+
+    const [collegeRow] = await db
+      .select({ name: colleges.name })
+      .from(colleges)
+      .where(eq(colleges.id, collegeId))
+      .limit(1);
+
+    const tempPassword = approved ? generateTemporaryPassword() : null;
 
     await db.transaction(async (tx) => {
       await tx
@@ -232,6 +259,7 @@ export async function reviewStudentApprovalAction(
         .set({
           approvalStatus: approved ? 'APPROVED' : 'REJECTED',
           passStatus: approved ? 'ACTIVE' : 'SUSPENDED',
+          feesPaid: nextFeesPaid,
           assignedRouteId: targetRouteId || null,
           assignedStopId: targetStopId || null,
           passValidUntil:
@@ -245,10 +273,43 @@ export async function reviewStudentApprovalAction(
 
       if (approved) {
         await grantCollegeRole(tx, existing.userId, 'STUDENT', collegeId);
+        if (tempPassword) {
+          await tx
+            .update(users)
+            .set({
+              passwordHash: hashPassword(tempPassword),
+              mustResetPassword: true,
+              updatedAt: new Date(),
+            })
+            .where(eq(users.id, existing.userId));
+        }
       }
     });
 
-    return { ok: true, id: studentId, approvalStatus: approved ? 'APPROVED' : 'REJECTED' };
+    let emailDelivery: EmailDeliveryResult | null = null;
+    if (approved && tempPassword && studentUser?.email) {
+      emailDelivery = await sendStudentApprovalEmail({
+        to: studentUser.email,
+        fullName: studentUser.fullName,
+        enrolmentNo: existing.rollNumber,
+        temporaryPassword: tempPassword,
+        collegeName: collegeRow?.name,
+      });
+    }
+
+    return {
+      ok: true,
+      id: studentId,
+      approvalStatus: approved ? 'APPROVED' : 'REJECTED',
+      enrolmentNo: existing.rollNumber,
+      emailDelivery,
+      ...(approved &&
+      tempPassword &&
+      process.env.NODE_ENV !== 'production' &&
+      (!emailDelivery || !emailDelivery.sent)
+        ? { devTemporaryPassword: tempPassword }
+        : {}),
+    };
   } catch (error) {
     if (error instanceof AppError) throw error;
     console.error('Review student failed:', error);

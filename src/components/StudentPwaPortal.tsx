@@ -13,6 +13,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Star,
+  User,
   WifiOff,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
@@ -36,9 +37,10 @@ import {
 } from '../lib/tripCache.ts';
 import { LiveBusMap } from './LiveBusMap.tsx';
 import { EmptyState } from './EmptyState.tsx';
+import { StudentProfileSection } from './StudentProfileSection.tsx';
 import { useI18n } from '../i18n/index.tsx';
 
-type StudentTab = 'TODAY' | 'BOARD' | 'PREFS';
+type StudentTab = 'TODAY' | 'BOARD' | 'PREFS' | 'PROFILE';
 
 function formatIstFull(iso: string | null | undefined): string {
   if (!iso) return '--:--';
@@ -673,6 +675,18 @@ export function StudentPwaPortal() {
           <BellRing className="w-4 h-4" aria-hidden="true" />
           <span>Absent, Alarm & Favorite</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('PROFILE')}
+          className={`min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl transition-colors ${
+            activeTab === 'PROFILE'
+              ? 'bg-slate-900 text-white'
+              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <User className="w-4 h-4" aria-hidden="true" />
+          <span>Profile</span>
+        </button>
       </div>
 
       {/* TAB 1: Today's Bus, ETA & Map */}
@@ -970,7 +984,7 @@ export function StudentPwaPortal() {
                 className="w-full h-56 object-cover"
               />
               <div className="p-2.5 text-[11px] text-slate-300 text-center">
-                Point rear camera at the printed HydUni Bus QR sticker.
+                Point rear camera at the printed UniBus QR sticker.
               </div>
             </div>
           )}
@@ -1264,10 +1278,13 @@ export function StudentPwaPortal() {
         </div>
       )}
 
+      {/* TAB 4: Student Profile */}
+      {activeTab === 'PROFILE' && <StudentProfileSection />}
+
       {/* Mobile Fixed Thumb Bottom Navigation (hidden on md+) */}
       <nav
         aria-label="Student portal tabs"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-sm border-t border-slate-200 grid grid-cols-3 px-2 py-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] print:hidden"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-sm border-t border-slate-200 grid grid-cols-4 px-2 py-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] print:hidden"
       >
         <button
           type="button"
@@ -1298,6 +1315,16 @@ export function StudentPwaPortal() {
         >
           <BellRing className="w-5 h-5" aria-hidden="true" />
           <span>Preferences</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('PROFILE')}
+          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold ${
+            activeTab === 'PROFILE' ? 'text-teal-700 bg-teal-50/70' : 'text-slate-600'
+          }`}
+        >
+          <User className="w-5 h-5" aria-hidden="true" />
+          <span>Profile</span>
         </button>
       </nav>
     </div>

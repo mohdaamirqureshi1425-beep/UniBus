@@ -524,7 +524,7 @@ export function FleetQrPage({ collegeId }: { collegeId: string }) {
                 />
                 <div className="min-w-0 space-y-1.5">
                   <div className="text-xs font-medium text-slate-500">
-                    {card.collegeCode} · HydUni Bus Boarding
+                    {card.collegeCode} · UniBus Boarding
                   </div>
                   <div className="text-xl font-bold text-slate-900">
                     {card.fleetNumber}

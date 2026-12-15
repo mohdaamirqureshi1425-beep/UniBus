@@ -111,6 +111,8 @@ export const users = pgTable(
     phoneE164: varchar('phone_e164', { length: 20 }).unique(),
     email: varchar('email', { length: 255 }).unique(),
     fullName: varchar('full_name', { length: 120 }).notNull(),
+    passwordHash: text('password_hash'),
+    mustResetPassword: boolean('must_reset_password').default(false).notNull(),
     role: roleCodeEnum('role').default('STUDENT').notNull(),
     status: userStatusEnum('status').default('PENDING').notNull(),
     preferredLocale: localeCodeEnum('preferred_locale').default('en').notNull(),
@@ -149,6 +151,24 @@ export const otpChallenges = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index('idx_otp_challenges_target_created').on(table.channel, table.target, table.createdAt)]
+);
+
+export const passwordResetTokens = pgTable(
+  'password_reset_tokens',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash').notNull(),
+    salt: text('salt').notNull(),
+    attempts: integer('attempts').default(0).notNull(),
+    maxAttempts: integer('max_attempts').default(5).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('idx_password_reset_tokens_user_created').on(table.userId, table.createdAt)]
 );
 
 export const userRoles = pgTable(
@@ -320,6 +340,7 @@ export const studentProfiles = pgTable(
     assignedStopId: uuid('assigned_stop_id').references(() => stops.id, { onDelete: 'set null' }),
     passStatus: passStatusEnum('pass_status').default('SUSPENDED').notNull(),
     passValidUntil: date('pass_valid_until'),
+    feesPaid: boolean('fees_paid').default(false).notNull(),
     allowAnyRouteFallback: boolean('allow_any_route_fallback').default(false).notNull(),
     locationFusionConsent: boolean('location_fusion_consent').default(false).notNull(),
     locationFusionConsentAt: timestamp('location_fusion_consent_at', { withTimezone: true }),

@@ -18,6 +18,7 @@ import {
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
 import { I18nProvider, useI18n } from './i18n/index.tsx';
 import { LoginView } from './components/LoginView.tsx';
+import { ForcePasswordResetView } from './components/ForcePasswordResetView.tsx';
 import { OnboardingView } from './components/OnboardingView.tsx';
 import { ApprovalsPage } from './components/ApprovalsPage.tsx';
 import { CsvImportPage } from './components/CsvImportPage.tsx';
@@ -81,7 +82,7 @@ function RolePortalHome({ role }: { role: 'DRIVER' | 'STUDENT' | 'PARENT' }) {
 
   const collegeLabel = session.roles[0]
     ? `${session.roles[0].collegeCode} — ${session.roles[0].collegeName}`
-    : session.colleges[0]?.name || 'HydUni Campus';
+    : session.colleges[0]?.name || 'UniBus Campus';
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -248,7 +249,7 @@ function WorkspaceShell() {
               <h1 className="text-lg font-semibold text-slate-900">Account Suspended</h1>
             </div>
             <p className="text-sm text-slate-600">
-              Your HydUni Bus account ({session.user.phoneE164 || session.user.email}) is currently suspended. Contact your college Transport Admin for review.
+              Your UniBus account ({session.user.phoneE164 || session.user.email}) is currently suspended. Contact your college Transport Admin for review.
             </p>
             <button
               type="button"
@@ -259,6 +260,17 @@ function WorkspaceShell() {
               <span>{t('common.signOut')}</span>
             </button>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (session.user.mustResetPassword) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col">
+        <OfflineIndicator />
+        <div className="flex-1">
+          <ForcePasswordResetView />
         </div>
       </div>
     );

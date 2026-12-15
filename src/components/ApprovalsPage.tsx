@@ -31,7 +31,9 @@ export function ApprovalsPage({ collegeId }: { collegeId: string }) {
   const [assignRouteId, setAssignRouteId] = useState('');
   const [assignStopId, setAssignStopId] = useState('');
   const [passValidUntil, setPassValidUntil] = useState('2027-05-31');
+  const [feesPaidChecked, setFeesPaidChecked] = useState(false);
   const [reviewNotes, setReviewNotes] = useState('');
+  const [approvalNotice, setApprovalNotice] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!collegeId) return;
@@ -110,22 +112,40 @@ export function ApprovalsPage({ collegeId }: { collegeId: string }) {
     setAssignRouteId(student.assignedRouteId ?? '');
     setAssignStopId(student.assignedStopId ?? '');
     setPassValidUntil(student.passValidUntil ?? '2027-05-31');
+    setFeesPaidChecked(student.feesPaid);
     setReviewNotes(student.reviewNotes ?? '');
   };
 
   const handleConfirmStudentDecision = async (decision: 'APPROVE' | 'REJECT') => {
     if (!editingStudent) return;
+    if (decision === 'APPROVE' && !feesPaidChecked) {
+      setError('Please verify that student fees have been paid before approving this ID.');
+      return;
+    }
     setBusyId(editingStudent.id);
     setError(null);
+    setApprovalNotice(null);
     try {
-      await api.reviewStudent(editingStudent.id, {
+      const res = await api.reviewStudent(editingStudent.id, {
         collegeId,
         decision,
+        feesPaid: feesPaidChecked,
         assignedRouteId: assignRouteId || null,
         assignedStopId: assignStopId || null,
         passValidUntil: passValidUntil || null,
         reviewNotes: reviewNotes.trim() || undefined,
       });
+      if (decision === 'APPROVE') {
+        const emailTarget = res.emailDelivery?.to || editingStudent.email || 'registered email';
+        const baseMsg = res.emailDelivery?.sent
+          ? `Approved ${editingStudent.rollNumber}. Temporary password emailed to ${emailTarget}.`
+          : `Approved ${editingStudent.rollNumber}. Email preview prepared for ${emailTarget}.`;
+        setApprovalNotice(
+          res.devTemporaryPassword
+            ? `${baseMsg} Dev Temporary Password: ${res.devTemporaryPassword}`
+            : baseMsg
+        );
+      }
       setEditingStudent(null);
       await loadData();
     } catch (err) {
@@ -275,6 +295,15 @@ export function ApprovalsPage({ collegeId }: { collegeId: string }) {
         </div>
       )}
 
+      {approvalNotice && (
+        <div
+          role="status"
+          className="border border-emerald-200 bg-emerald-50 text-emerald-900 rounded-lg px-4 py-3 text-sm font-medium"
+        >
+          {approvalNotice}
+        </div>
+      )}
+
       {/* Data Table */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         {loading ? (
@@ -293,10 +322,10 @@ export function ApprovalsPage({ collegeId }: { collegeId: string }) {
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-                    <th className="py-3 px-4">Roll No</th>
-                    <th className="py-3 px-4">Student & Contact</th>
-                    <th className="py-3 px-4">Route & Stop</th>
-                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Enrolment No (ID)</th>
+                    <th className="py-3 px-4">Student &amp; Program</th>
+                    <th className="py-3 px-4">Route &amp; Stop</th>
+                    <th className="py-3 px-4">Status &amp; Fees</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -309,7 +338,12 @@ export function ApprovalsPage({ collegeId }: { collegeId: string }) {
                       <td className="py-3 px-4">
                         <div className="font-medium text-slate-900">{student.fullName}</div>
                         <div className="text-xs text-slate-500">
-                          {[student.phoneE164, student.email, student.department]
+                          {[
+                            student.department,
+                            student.academicYear ? `Year ${student.academicYear}` : null,
+                            student.email,
+                            student.phoneE164,
+                          ]
                             .filter(Boolean)
                             .join(' · ')}
                         </div>
@@ -336,7 +370,9 @@ export function ApprovalsPage({ collegeId }: { collegeId: string }) {
                         >
                           {student.approvalStatus}
                         </span>
-                        <span className="text-slate-400"> · Pass {student.passStatus}</span>
+                        <span className="text-slate-400">
+                          {' '}· {student.feesPaid ? 'Fees Paid' : 'Fees Unverified'}
+                        </span>
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
                         <button
@@ -591,6 +627,34 @@ export function ApprovalsPage({ collegeId }: { collegeId: string }) {
                   className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
                 />
               </div>
+
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1">
+                <div>
+                  <span className="text-slate-500">Program &amp; Year:</span>{' '}
+                  <span className="font-medium text-slate-900">
+                    {editingStudent.department || 'Not specified'}
+                    {editingStudent.academicYear ? ` · Year ${editingStudent.academicYear}` : ''}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">Email ID:</span>{' '}
+                  <span className="font-medium text-slate-900">
+                    {editingStudent.email || 'Not provided'}
+                  </span>
+                </div>
+              </div>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-lg border border-teal-200 bg-teal-50/50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={feesPaidChecked}
+                  onChange={(e) => setFeesPaidChecked(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-700 focus:ring-teal-700"
+                />
+                <span className="text-sm text-slate-800">
+                  <strong className="font-semibold">Fees Paid Verified</strong> — Confirm transport fee payment before approving ID and sending temporary password email.
+                </span>
+              </label>
 
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">

@@ -35,6 +35,7 @@ export interface AuthenticatedUser {
   fullName: string;
   role: RoleCodeValue;
   status: UserStatusValue;
+  mustResetPassword: boolean;
   preferredLocale: 'en' | 'te' | 'hi';
   authMethod: 'session_cookie' | 'firebase_bearer';
   roles: AuthenticatedRole[];
@@ -67,11 +68,11 @@ function getSessionSecret(): string {
   return global._hyduniSessionSecret;
 }
 
-export function signSessionCookieToken(userId: string, firebaseUid: string): string {
+export function signSessionCookieToken(userId: string, firebaseUid?: string | null): string {
   const nowSec = Math.floor(Date.now() / 1000);
   const payload: SessionTokenPayload = {
     sub: userId,
-    uid: firebaseUid,
+    uid: firebaseUid || userId,
     iat: nowSec,
     exp: nowSec + SESSION_TTL_SECONDS,
   };
@@ -471,12 +472,21 @@ export function requireAuth(requiredRole?: RoleCodeValue | RoleCodeValue[]) {
         fullName: user.fullName,
         role: user.role,
         status: user.status,
+        mustResetPassword: user.mustResetPassword,
         preferredLocale: user.preferredLocale,
         authMethod,
         roles: userRoleList,
       };
 
       req.authUser = authUser;
+
+      const passwordResetExemptPaths = new Set(['/auth/me', '/auth/logout', '/auth/change-password']);
+      if (authUser.mustResetPassword && !passwordResetExemptPaths.has(req.path)) {
+        return res.status(403).json({
+          error: 'Password reset required before accessing UniBus.',
+          code: 'PASSWORD_RESET_REQUIRED',
+        });
+      }
 
       if (requiredRole) {
         const allowedRoles = Array.isArray(requiredRole) ? requiredRole : [requiredRole];

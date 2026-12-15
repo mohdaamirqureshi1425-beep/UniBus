@@ -1,8 +1,13 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import {
+  changePasswordAction,
   claimInitialAdminAction,
   createSessionFromIdTokenAction,
+  forgotPasswordRequestAction,
+  forgotPasswordResetAction,
   getSessionContextAction,
+  loginWithPasswordAction,
+  registerStudentAction,
 } from '../actions/authActions.ts';
 import {
   applyDriverOnboardingAction,
@@ -200,6 +205,72 @@ apiRouter.post(
   })
 );
 
+apiRouter.post(
+  '/auth/register-student',
+  authSessionRateLimiter,
+  asyncHandler(async (req, res) => {
+    const result = await registerStudentAction({
+      name: String(req.body?.name ?? ''),
+      enrolmentNo: String(req.body?.enrolmentNo ?? ''),
+      program: String(req.body?.program ?? ''),
+      year: Number(req.body?.year),
+      email: String(req.body?.email ?? ''),
+      collegeId: typeof req.body?.collegeId === 'string' ? req.body.collegeId : undefined,
+    });
+    res.status(201).json(result);
+  })
+);
+
+apiRouter.post(
+  '/auth/login',
+  authSessionRateLimiter,
+  asyncHandler(async (req, res) => {
+    const { sessionToken, context } = await loginWithPasswordAction({
+      loginId: String(req.body?.loginId ?? ''),
+      password: String(req.body?.password ?? ''),
+    });
+    setSessionCookie(res, sessionToken);
+    res.json(context);
+  })
+);
+
+apiRouter.post(
+  '/auth/change-password',
+  requireAuth(),
+  asyncHandler(async (req, res) => {
+    const context = await changePasswordAction(req.authUser!.id, {
+      currentPassword:
+        typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : undefined,
+      newPassword: String(req.body?.newPassword ?? ''),
+    });
+    res.json(context);
+  })
+);
+
+apiRouter.post(
+  '/auth/forgot-password/request',
+  authSessionRateLimiter,
+  asyncHandler(async (req, res) => {
+    const result = await forgotPasswordRequestAction({
+      loginId: String(req.body?.loginId ?? ''),
+    });
+    res.json(result);
+  })
+);
+
+apiRouter.post(
+  '/auth/forgot-password/reset',
+  authSessionRateLimiter,
+  asyncHandler(async (req, res) => {
+    const result = await forgotPasswordResetAction({
+      loginId: String(req.body?.loginId ?? ''),
+      code: String(req.body?.code ?? ''),
+      newPassword: String(req.body?.newPassword ?? ''),
+    });
+    res.json(result);
+  })
+);
+
 // ---------------------------------------------------------------------------
 // Authenticated Session & Self-Service Onboarding
 // ---------------------------------------------------------------------------
@@ -327,6 +398,7 @@ apiRouter.post(
     }
     const result = await reviewStudentApprovalAction(req.authUser!.id, collegeId, studentId, {
       decision,
+      feesPaid: typeof req.body?.feesPaid === 'boolean' ? req.body.feesPaid : undefined,
       assignedRouteId: req.body?.assignedRouteId !== undefined ? req.body.assignedRouteId : undefined,
       assignedStopId: req.body?.assignedStopId !== undefined ? req.body.assignedStopId : undefined,
       passValidUntil: req.body?.passValidUntil !== undefined ? req.body.passValidUntil : undefined,

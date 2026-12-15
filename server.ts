@@ -123,7 +123,7 @@ export class ErrorOverlay extends BaseElement {}
   }
 
   httpServer.listen(port, '0.0.0.0', () => {
-    console.log(`HydUni Bus server listening on http://0.0.0.0:${port}`);
+    console.log(`UniBus server listening on http://0.0.0.0:${port}`);
   });
 }
 

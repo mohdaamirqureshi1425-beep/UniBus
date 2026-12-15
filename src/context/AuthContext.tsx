@@ -20,6 +20,8 @@ interface AuthContextValue {
   error: string | null;
   api: ApiClient;
   signInWithGoogle: () => Promise<SessionContext>;
+  loginWithPassword: (loginId: string, password: string) => Promise<SessionContext>;
+  changePassword: (currentPassword: string | undefined, newPassword: string) => Promise<SessionContext>;
   completeFirebaseSignIn: (options?: {
     signupRole?: SignupRoleIntent;
     fullName?: string;
@@ -149,6 +151,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [api]);
 
+  const loginWithPassword = useCallback(
+    async (loginId: string, password: string) => {
+      setError(null);
+      try {
+        const context = await api.loginWithPassword({ loginId, password });
+        setSession(context);
+        return context;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Sign-in failed';
+        setError(msg);
+        throw err;
+      }
+    },
+    [api]
+  );
+
+  const changePassword = useCallback(
+    async (currentPassword: string | undefined, newPassword: string) => {
+      setError(null);
+      try {
+        const context = await api.changePassword({ currentPassword, newPassword });
+        setSession(context);
+        return context;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to update password';
+        setError(msg);
+        throw err;
+      }
+    },
+    [api]
+  );
+
   const signOut = useCallback(async () => {
     setError(null);
     try {
@@ -169,11 +203,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       error,
       api,
       signInWithGoogle,
+      loginWithPassword,
+      changePassword,
       completeFirebaseSignIn,
       refreshSession,
       signOut,
     }),
-    [session, loading, error, api, signInWithGoogle, completeFirebaseSignIn, refreshSession, signOut]
+    [
+      session,
+      loading,
+      error,
+      api,
+      signInWithGoogle,
+      loginWithPassword,
+      changePassword,
+      completeFirebaseSignIn,
+      refreshSession,
+      signOut,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

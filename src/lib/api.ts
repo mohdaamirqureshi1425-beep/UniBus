@@ -22,6 +22,7 @@ export interface StudentProfileSummary {
   assignedStopId: string | null;
   passStatus: 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
   passValidUntil: string | null;
+  feesPaid: boolean;
   approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
   reviewNotes: string | null;
   routeCode: string | null;
@@ -61,6 +62,7 @@ export interface SessionContext {
     fullName: string;
     role: 'ADMIN' | 'DRIVER' | 'STUDENT' | 'PARENT';
     status: 'PENDING' | 'APPROVED' | 'SUSPENDED';
+    mustResetPassword: boolean;
     preferredLocale: 'en' | 'te' | 'hi';
   };
   roles: UserRoleInfo[];
@@ -100,6 +102,7 @@ export interface AdminStudentRow {
   stopName: string | null;
   passStatus: 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
   passValidUntil: string | null;
+  feesPaid: boolean;
   approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
   reviewNotes: string | null;
   reviewedAt: string | null;
@@ -1180,6 +1183,53 @@ export class ApiClient {
     return this.request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }, false);
   }
 
+  registerStudent(payload: {
+    name: string;
+    enrolmentNo: string;
+    program: string;
+    year: number;
+    email: string;
+    collegeId?: string;
+  }) {
+    return this.request<{ ok: boolean; enrolmentNo: string; email: string; message: string }>(
+      '/api/auth/register-student',
+      { method: 'POST', body: JSON.stringify(payload) },
+      false
+    );
+  }
+
+  loginWithPassword(payload: { loginId: string; password: string }) {
+    return this.request<SessionContext>(
+      '/api/auth/login',
+      { method: 'POST', body: JSON.stringify(payload) },
+      false
+    );
+  }
+
+  changePassword(payload: { currentPassword?: string; newPassword: string }) {
+    return this.request<SessionContext>('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  requestPasswordReset(payload: { loginId: string }) {
+    return this.request<{
+      ok: boolean;
+      maskedEmail: string;
+      emailDelivery: { sent: boolean; mode: 'smtp' | 'dev_preview'; to: string; error?: string };
+      devPreviewCode?: string;
+    }>('/api/auth/forgot-password/request', { method: 'POST', body: JSON.stringify(payload) }, false);
+  }
+
+  resetPasswordWithCode(payload: { loginId: string; code: string; newPassword: string }) {
+    return this.request<{ ok: boolean; message: string }>(
+      '/api/auth/forgot-password/reset',
+      { method: 'POST', body: JSON.stringify(payload) },
+      false
+    );
+  }
+
   getMe() {
     return this.request<SessionContext>('/api/auth/me');
   }
@@ -1251,13 +1301,21 @@ export class ApiClient {
     payload: {
       collegeId: string;
       decision: 'APPROVE' | 'REJECT';
+      feesPaid?: boolean;
       assignedRouteId?: string | null;
       assignedStopId?: string | null;
       passValidUntil?: string | null;
       reviewNotes?: string;
     }
   ) {
-    return this.request<{ ok: boolean }>(`/api/admin/approvals/students/${encodeURIComponent(studentId)}`, {
+    return this.request<{
+      ok: boolean;
+      id?: string;
+      approvalStatus?: string;
+      enrolmentNo?: string;
+      emailDelivery?: { sent: boolean; mode: 'smtp' | 'dev_preview'; to: string; error?: string } | null;
+      devTemporaryPassword?: string;
+    }>(`/api/admin/approvals/students/${encodeURIComponent(studentId)}`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });

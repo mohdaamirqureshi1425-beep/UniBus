@@ -1,0 +1,156 @@
+import nodemailer from 'nodemailer';
+
+export interface EmailDeliveryResult {
+  sent: boolean;
+  mode: 'smtp' | 'dev_preview';
+  to: string;
+  error?: string;
+}
+
+function createSmtpTransporter() {
+  const smtpUrl = process.env.SMTP_URL?.trim();
+  if (smtpUrl) {
+    return nodemailer.createTransport(smtpUrl);
+  }
+
+  const host = process.env.SMTP_HOST?.trim();
+  const user = process.env.SMTP_USER?.trim();
+  const pass = process.env.SMTP_PASS?.trim();
+
+  if (!host || !user || !pass) {
+    return null;
+  }
+
+  const port = Number(process.env.SMTP_PORT) || 587;
+  const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+
+  return nodemailer.createTransport({
+    host,
+    port,
+    secure,
+    auth: { user, pass },
+  });
+}
+
+async function sendEmail(params: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<EmailDeliveryResult> {
+  const transporter = createSmtpTransporter();
+  const from = process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim() || 'no-reply@unibus.app';
+
+  if (!transporter) {
+    console.info(
+      `[UniBus Email Preview] SMTP not configured. Would send to=${params.to} subject="${params.subject}"\n${params.text}`
+    );
+    return {
+      sent: false,
+      mode: 'dev_preview',
+      to: params.to,
+    };
+  }
+
+  try {
+    await transporter.sendMail({
+      from: `UniBus <${from}>`,
+      to: params.to,
+      subject: params.subject,
+      text: params.text,
+      html: params.html,
+    });
+    return {
+      sent: true,
+      mode: 'smtp',
+      to: params.to,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'SMTP delivery failed';
+    console.error(`[UniBus Email Error] Failed to send email to ${params.to}:`, err);
+    return {
+      sent: false,
+      mode: 'dev_preview',
+      to: params.to,
+      error: msg,
+    };
+  }
+}
+
+export async function sendStudentApprovalEmail(params: {
+  to: string;
+  fullName: string;
+  enrolmentNo: string;
+  temporaryPassword: string;
+  collegeName?: string;
+}): Promise<EmailDeliveryResult> {
+  const appUrl = process.env.APP_URL?.trim() || 'http://localhost:3000';
+  const subject = 'UniBus Account Approved — Your Login ID & Temporary Password';
+
+  const text = [
+    `Hello ${params.fullName},`,
+    '',
+    `Your UniBus student registration${params.collegeName ? ` for ${params.collegeName}` : ''} has been approved after fee verification.`,
+    '',
+    `Login ID (Enrolment No.): ${params.enrolmentNo}`,
+    `Temporary Password: ${params.temporaryPassword}`,
+    '',
+    `Please sign in at ${appUrl} using your Enrolment No. and temporary password. You will be required to set a new permanent password on your first login.`,
+    '',
+    'Regards,',
+    'UniBus Transport Administration',
+  ].join('\n');
+
+  const html = `
+    <div style="font-family: sans-serif; line-height: 1.5; color: #0f172a; max-width: 560px;">
+      <h2 style="color: #0f766e; margin-bottom: 12px;">UniBus Account Approved</h2>
+      <p>Hello <strong>${params.fullName}</strong>,</p>
+      <p>Your UniBus student registration${params.collegeName ? ` for <strong>${params.collegeName}</strong>` : ''} has been approved after fee verification.</p>
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin: 16px 0;">
+        <p style="margin: 4px 0;"><strong>Login ID (Enrolment No.):</strong> <code style="font-size: 14px;">${params.enrolmentNo}</code></p>
+        <p style="margin: 4px 0;"><strong>Temporary Password:</strong> <code style="font-size: 14px;">${params.temporaryPassword}</code></p>
+      </div>
+      <p>Sign in at <a href="${appUrl}">${appUrl}</a> using your Enrolment No. and temporary password. You will be required to reset your password on your first login.</p>
+      <p style="color: #64748b; font-size: 13px;">Regards,<br/>UniBus Transport Administration</p>
+    </div>
+  `;
+
+  return sendEmail({ to: params.to, subject, text, html });
+}
+
+export async function sendPasswordResetCodeEmail(params: {
+  to: string;
+  fullName: string;
+  enrolmentNo?: string | null;
+  code: string;
+}): Promise<EmailDeliveryResult> {
+  const subject = 'UniBus Password Reset Verification Code';
+
+  const text = [
+    `Hello ${params.fullName},`,
+    '',
+    `We received a request to reset the password for your UniBus account${params.enrolmentNo ? ` (ID: ${params.enrolmentNo})` : ''}.`,
+    '',
+    `Your 6-digit verification code is: ${params.code}`,
+    '',
+    'This code expires in 15 minutes. If you did not request a password reset, you can safely ignore this email.',
+    '',
+    'Regards,',
+    'UniBus Transport Administration',
+  ].join('\n');
+
+  const html = `
+    <div style="font-family: sans-serif; line-height: 1.5; color: #0f172a; max-width: 560px;">
+      <h2 style="color: #0f766e; margin-bottom: 12px;">UniBus Password Reset</h2>
+      <p>Hello <strong>${params.fullName}</strong>,</p>
+      <p>We received a request to reset the password for your UniBus account${params.enrolmentNo ? ` (ID: <strong>${params.enrolmentNo}</strong>)` : ''}.</p>
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin: 16px 0; text-align: center;">
+        <span style="font-size: 24px; font-weight: bold; letter-spacing: 4px; font-family: monospace;">${params.code}</span>
+      </div>
+      <p>This verification code expires in <strong>15 minutes</strong>. If you did not request a password reset, you can safely ignore this email.</p>
+      <p style="color: #64748b; font-size: 13px;">Regards,<br/>UniBus Transport Administration</p>
+    </div>
+  `;
+
+  return sendEmail({ to: params.to, subject, text, html });
+}

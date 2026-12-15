@@ -130,11 +130,11 @@ export function AdminReportsAnalyticsPage({ collegeId }: { collegeId: string }) 
         { header: 'QR/Code/Man', widthWeight: 1.1, value: (r) => `${r.qrCount}/${r.shortCodeCount}/${r.manualCount}` },
       ];
       if (format === 'CSV') {
-        downloadCsvReport(`hyduni-attendance-${rangeTag}.csv`, columns, filteredAttendance);
+        downloadCsvReport(`unibus-attendance-${rangeTag}.csv`, columns, filteredAttendance);
       } else {
         downloadPdfReport({
-          filename: `hyduni-attendance-${rangeTag}.pdf`,
-          title: 'HydUni Bus — Attendance & Occupancy Report',
+          filename: `unibus-attendance-${rangeTag}.pdf`,
+          title: 'UniBus — Attendance & Occupancy Report',
           subtitle: `Service Window: ${data.filters.fromDate} to ${data.filters.toDate} (IST)`,
           summaryLines,
           columns,
@@ -157,11 +157,11 @@ export function AdminReportsAnalyticsPage({ collegeId }: { collegeId: string }) 
         { header: 'Reason / Incident', widthWeight: 2.3, value: (r) => r.reason },
       ];
       if (format === 'CSV') {
-        downloadCsvReport(`hyduni-delays-${rangeTag}.csv`, columns, filteredDelays);
+        downloadCsvReport(`unibus-delays-${rangeTag}.csv`, columns, filteredDelays);
       } else {
         downloadPdfReport({
-          filename: `hyduni-delays-${rangeTag}.pdf`,
-          title: 'HydUni Bus — Trip Delay & Incident Report',
+          filename: `unibus-delays-${rangeTag}.pdf`,
+          title: 'UniBus — Trip Delay & Incident Report',
           subtitle: `Service Window: ${data.filters.fromDate} to ${data.filters.toDate} (IST)`,
           summaryLines,
           columns,
@@ -182,11 +182,11 @@ export function AdminReportsAnalyticsPage({ collegeId }: { collegeId: string }) 
       { header: 'Assigned Stop', widthWeight: 1.6, value: (r) => r.stopName ?? '-' },
     ];
     if (format === 'CSV') {
-      downloadCsvReport(`hyduni-noshows-${rangeTag}.csv`, columns, filteredNoShows);
+      downloadCsvReport(`unibus-noshows-${rangeTag}.csv`, columns, filteredNoShows);
     } else {
       downloadPdfReport({
-        filename: `hyduni-noshows-${rangeTag}.pdf`,
-        title: 'HydUni Bus — Student No-Show Report',
+        filename: `unibus-noshows-${rangeTag}.pdf`,
+        title: 'UniBus — Student No-Show Report',
         subtitle: `Service Window: ${data.filters.fromDate} to ${data.filters.toDate} (IST)`,
         summaryLines,
         columns,
@@ -221,7 +221,7 @@ export function AdminReportsAnalyticsPage({ collegeId }: { collegeId: string }) 
           { header: 'method', value: (r) => r.method },
           { header: 'late', value: (r) => r.late },
         ];
-        downloadCsvReport(`hyduni-college-attendance-${rangeTag}.csv`, columns, res.rows);
+        downloadCsvReport(`unibus-college-attendance-${rangeTag}.csv`, columns, res.rows);
       } else {
         const totalExpected = res.summaryByRouteDay.reduce((s, r) => s + r.expected, 0);
         const totalBoarded = res.summaryByRouteDay.reduce((s, r) => s + r.boarded, 0);
@@ -238,8 +238,8 @@ export function AdminReportsAnalyticsPage({ collegeId }: { collegeId: string }) 
           { header: 'Missed', widthWeight: 0.7, value: (r) => r.missed },
         ];
         downloadPdfReport({
-          filename: `hyduni-attendance-summary-${rangeTag}.pdf`,
-          title: 'HydUni Bus — Route-Day Attendance Summary',
+          filename: `unibus-attendance-summary-${rangeTag}.pdf`,
+          title: 'UniBus — Route-Day Attendance Summary',
           subtitle: `Service Window: ${res.filters.fromDate} to ${res.filters.toDate} (IST)`,
           summaryLines: [
             `Totals across ${res.summaryByRouteDay.length} route-day records: Expected ${totalExpected} | Boarded ${totalBoarded} (Late ${totalLate}) | Missed ${totalMissed}`,

@@ -57,10 +57,10 @@ export interface TranslationCatalog {
  */
 export const enCatalog: TranslationCatalog = {
   common: {
-    appName: 'HydUni Bus',
+    appName: 'UniBus',
     signOut: 'Sign Out',
     refresh: 'Refresh',
-    loading: 'Loading HydUni Bus session...',
+    loading: 'Loading UniBus session...',
     timezoneIst: 'IST (Asia/Kolkata)',
   },
   offline: {

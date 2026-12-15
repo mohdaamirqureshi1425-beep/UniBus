@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'HydUni Bus',
-          short_name: 'HydUni Bus',
+          name: 'UniBus',
+          short_name: 'UniBus',
           description: 'University bus live tracking, permanent QR boarding, and parent safety PWA for Hyderabad colleges.',
           lang: 'en',
           theme_color: '#0f766e',

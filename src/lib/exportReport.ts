@@ -213,7 +213,7 @@ export function downloadPdfReport<T>(params: {
     // Footer
     cmds.push('0.40 0.45 0.53 rg');
     cmds.push(
-      `BT /F1 8 Tf ${MARGIN_X} ${footerBaseline} Td (HydUni Bus Operations · Generated ${escapePdfString(
+      `BT /F1 8 Tf ${MARGIN_X} ${footerBaseline} Td (UniBus Operations · Generated ${escapePdfString(
         generatedIst
       )} IST) Tj ET`
     );

@@ -259,7 +259,7 @@ export function buildEventNotificationCopy(
       };
     case 'broadcast':
       return {
-        title: ctx.customTitle?.trim().slice(0, 140) || `HydUni Bus Alert (${routeLabel})`,
+        title: ctx.customTitle?.trim().slice(0, 140) || `UniBus Alert (${routeLabel})`,
         body:
           ctx.customBody?.trim().slice(0, 500) ||
           ctx.reason?.trim().slice(0, 500) ||
