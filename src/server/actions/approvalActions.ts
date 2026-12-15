@@ -1,14 +1,19 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, or } from 'drizzle-orm';
 import { db } from '../../db/index.ts';
 import {
+  boardingRecords,
   colleges,
   driverProfiles,
+  incidents,
   parentLinks,
   roles,
   routes,
   routeStops,
+  schedules,
   stops,
+  studentAbsences,
   studentProfiles,
+  trips,
   userRoles,
   users,
 } from '../../db/schema.ts';
@@ -418,6 +423,176 @@ export async function reviewParentLinkAction(
     if (error instanceof AppError) throw error;
     console.error('Review parent link failed:', error);
     throw new AppError(500, 'REVIEW_PARENT_FAILED', 'Failed to update parent link verification.', {
+      cause: error,
+    });
+  }
+}
+
+export async function deleteStudentAccountAction(
+  adminUserId: string,
+  collegeId: string,
+  studentId: string
+) {
+  try {
+    const [existing] = await db
+      .select({
+        id: studentProfiles.id,
+        userId: studentProfiles.userId,
+        rollNumber: studentProfiles.rollNumber,
+      })
+      .from(studentProfiles)
+      .where(and(eq(studentProfiles.id, studentId), eq(studentProfiles.collegeId, collegeId)))
+      .limit(1);
+
+    if (!existing) {
+      throw new AppError(404, 'STUDENT_NOT_FOUND', 'Student profile not found for this college.');
+    }
+
+    const [targetUser] = await db
+      .select({ id: users.id, role: users.role, fullName: users.fullName })
+      .from(users)
+      .where(eq(users.id, existing.userId))
+      .limit(1);
+
+    if (targetUser?.role === 'ADMIN') {
+      throw new AppError(403, 'CANNOT_DELETE_ADMIN', 'Cannot delete an Administrator account.');
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.delete(boardingRecords).where(eq(boardingRecords.studentId, existing.id));
+      await tx
+        .update(boardingRecords)
+        .set({ recordedByUserId: adminUserId })
+        .where(eq(boardingRecords.recordedByUserId, existing.userId));
+
+      await tx.delete(studentAbsences).where(eq(studentAbsences.studentId, existing.id));
+      await tx
+        .update(studentAbsences)
+        .set({ reportedByUserId: adminUserId })
+        .where(eq(studentAbsences.reportedByUserId, existing.userId));
+
+      await tx
+        .update(incidents)
+        .set({ reportedByUserId: adminUserId })
+        .where(eq(incidents.reportedByUserId, existing.userId));
+
+      await tx.delete(studentProfiles).where(eq(studentProfiles.id, existing.id));
+
+      const [otherDriver] = await tx
+        .select({ id: driverProfiles.id })
+        .from(driverProfiles)
+        .where(eq(driverProfiles.userId, existing.userId))
+        .limit(1);
+
+      if (!otherDriver) {
+        await tx.delete(users).where(eq(users.id, existing.userId));
+      }
+    });
+
+    return {
+      ok: true,
+      id: studentId,
+      rollNumber: existing.rollNumber,
+      fullName: targetUser?.fullName ?? existing.rollNumber,
+    };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    console.error('Delete student failed:', error);
+    throw new AppError(500, 'DELETE_STUDENT_FAILED', 'Failed to permanently delete student ID.', {
+      cause: error,
+    });
+  }
+}
+
+export async function deleteDriverAccountAction(
+  adminUserId: string,
+  collegeId: string,
+  driverId: string
+) {
+  try {
+    const [existing] = await db
+      .select({
+        id: driverProfiles.id,
+        userId: driverProfiles.userId,
+        employeeCode: driverProfiles.employeeCode,
+      })
+      .from(driverProfiles)
+      .where(and(eq(driverProfiles.id, driverId), eq(driverProfiles.collegeId, collegeId)))
+      .limit(1);
+
+    if (!existing) {
+      throw new AppError(404, 'DRIVER_NOT_FOUND', 'Driver profile not found for this college.');
+    }
+
+    const [targetUser] = await db
+      .select({ id: users.id, role: users.role, fullName: users.fullName })
+      .from(users)
+      .where(eq(users.id, existing.userId))
+      .limit(1);
+
+    if (targetUser?.role === 'ADMIN') {
+      throw new AppError(403, 'CANNOT_DELETE_ADMIN', 'Cannot delete an Administrator account.');
+    }
+
+    const [assignedSchedule] = await db
+      .select({ id: schedules.id })
+      .from(schedules)
+      .where(eq(schedules.driverId, existing.id))
+      .limit(1);
+
+    const [assignedTrip] = await db
+      .select({ id: trips.id })
+      .from(trips)
+      .where(or(eq(trips.plannedDriverId, existing.id), eq(trips.actualDriverId, existing.id)))
+      .limit(1);
+
+    if (assignedSchedule || assignedTrip) {
+      throw new AppError(
+        409,
+        'DRIVER_IN_USE',
+        'Cannot permanently delete this driver because they are assigned to existing schedules or trips. Reassign or remove those schedules/trips first.'
+      );
+    }
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(boardingRecords)
+        .set({ recordedByUserId: adminUserId })
+        .where(eq(boardingRecords.recordedByUserId, existing.userId));
+
+      await tx
+        .update(studentAbsences)
+        .set({ reportedByUserId: adminUserId })
+        .where(eq(studentAbsences.reportedByUserId, existing.userId));
+
+      await tx
+        .update(incidents)
+        .set({ reportedByUserId: adminUserId })
+        .where(eq(incidents.reportedByUserId, existing.userId));
+
+      await tx.delete(driverProfiles).where(eq(driverProfiles.id, existing.id));
+
+      const [otherStudent] = await tx
+        .select({ id: studentProfiles.id })
+        .from(studentProfiles)
+        .where(eq(studentProfiles.userId, existing.userId))
+        .limit(1);
+
+      if (!otherStudent) {
+        await tx.delete(users).where(eq(users.id, existing.userId));
+      }
+    });
+
+    return {
+      ok: true,
+      id: driverId,
+      employeeCode: existing.employeeCode,
+      fullName: targetUser?.fullName ?? existing.employeeCode,
+    };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    console.error('Delete driver failed:', error);
+    throw new AppError(500, 'DELETE_DRIVER_FAILED', 'Failed to permanently delete driver ID.', {
       cause: error,
     });
   }

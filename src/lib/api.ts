@@ -1335,6 +1335,22 @@ export class ApiClient {
     });
   }
 
+  deleteStudent(studentId: string, collegeId: string) {
+    const qs = new URLSearchParams({ collegeId });
+    return this.request<{ ok: boolean; id: string; rollNumber: string; fullName: string }>(
+      `/api/admin/approvals/students/${encodeURIComponent(studentId)}?${qs.toString()}`,
+      { method: 'DELETE' }
+    );
+  }
+
+  deleteDriver(driverId: string, collegeId: string) {
+    const qs = new URLSearchParams({ collegeId });
+    return this.request<{ ok: boolean; id: string; employeeCode: string; fullName: string }>(
+      `/api/admin/approvals/drivers/${encodeURIComponent(driverId)}?${qs.toString()}`,
+      { method: 'DELETE' }
+    );
+  }
+
   reviewParentLink(
     linkId: string,
     payload: {

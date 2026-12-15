@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, RefreshCw, Search, X } from 'lucide-react';
+import { Check, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
 import type {
   AdminDriverRow,
@@ -178,6 +178,50 @@ export function ApprovalsPage({ collegeId }: { collegeId: string }) {
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update driver approval');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteStudent = async (student: AdminStudentRow) => {
+    if (
+      !window.confirm(
+        `Permanently delete student ${student.fullName} (${student.rollNumber})? This will remove their login ID, pass, and onboarding record permanently.`
+      )
+    ) {
+      return;
+    }
+    setBusyId(student.id);
+    setError(null);
+    setApprovalNotice(null);
+    try {
+      await api.deleteStudent(student.id, collegeId);
+      setApprovalNotice(`Permanently deleted student ID ${student.rollNumber} (${student.fullName}).`);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete student ID');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteDriver = async (driver: AdminDriverRow) => {
+    if (
+      !window.confirm(
+        `Permanently delete driver ${driver.fullName} (${driver.employeeCode})? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setBusyId(driver.id);
+    setError(null);
+    setApprovalNotice(null);
+    try {
+      await api.deleteDriver(driver.id, collegeId);
+      setApprovalNotice(`Permanently deleted driver ID ${driver.employeeCode} (${driver.fullName}).`);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete driver ID');
     } finally {
       setBusyId(null);
     }
@@ -395,6 +439,15 @@ export function ApprovalsPage({ collegeId }: { collegeId: string }) {
                             <span>Reject</span>
                           </button>
                         )}
+                        <button
+                          type="button"
+                          disabled={busyId === student.id}
+                          onClick={() => handleDeleteStudent(student)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-800 bg-red-50 border border-red-200 hover:bg-red-100 disabled:opacity-50 rounded-md transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Delete</span>
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -471,6 +524,15 @@ export function ApprovalsPage({ collegeId }: { collegeId: string }) {
                             <span>Reject</span>
                           </button>
                         )}
+                        <button
+                          type="button"
+                          disabled={busyId === driver.id}
+                          onClick={() => handleDeleteDriver(driver)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-800 bg-red-50 border border-red-200 hover:bg-red-100 disabled:opacity-50 rounded-md transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Delete</span>
+                        </button>
                       </td>
                     </tr>
                   ))}

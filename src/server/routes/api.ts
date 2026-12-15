@@ -16,6 +16,8 @@ import {
   getCollegeCatalogAction,
 } from '../actions/onboardingActions.ts';
 import {
+  deleteDriverAccountAction,
+  deleteStudentAccountAction,
   listApprovalsAction,
   reviewDriverApprovalAction,
   reviewParentLinkAction,
@@ -425,6 +427,34 @@ apiRouter.post(
       decision,
       reviewNotes: typeof req.body?.reviewNotes === 'string' ? req.body.reviewNotes : undefined,
     });
+    res.json(result);
+  })
+);
+
+apiRouter.delete(
+  '/admin/approvals/students/:studentId',
+  requireAuth(),
+  requireRole(['ADMIN']),
+  asyncHandler(async (req, res) => {
+    const collegeId = requireScopedCollegeId(req, res);
+    if (!collegeId) return;
+    const studentId = requireUuidParam(req, res, 'studentId');
+    if (!studentId) return;
+    const result = await deleteStudentAccountAction(req.authUser!.id, collegeId, studentId);
+    res.json(result);
+  })
+);
+
+apiRouter.delete(
+  '/admin/approvals/drivers/:driverId',
+  requireAuth(),
+  requireRole(['ADMIN']),
+  asyncHandler(async (req, res) => {
+    const collegeId = requireScopedCollegeId(req, res);
+    if (!collegeId) return;
+    const driverId = requireUuidParam(req, res, 'driverId');
+    if (!driverId) return;
+    const result = await deleteDriverAccountAction(req.authUser!.id, collegeId, driverId);
     res.json(result);
   })
 );
