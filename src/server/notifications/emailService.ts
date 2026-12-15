@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer';
 
 export interface EmailDeliveryResult {
   sent: boolean;
-  mode: 'smtp' | 'dev_preview';
+  mode: 'resend' | 'smtp' | 'dev_preview';
   to: string;
   error?: string;
 }
@@ -11,6 +11,17 @@ function createSmtpTransporter() {
   const smtpUrl = process.env.SMTP_URL?.trim();
   if (smtpUrl) {
     return nodemailer.createTransport(smtpUrl);
+  }
+
+  const gmailUser = process.env.GMAIL_USER?.trim();
+  const gmailAppPassword = process.env.GMAIL_APP_PASSWORD?.trim();
+  if (gmailUser && gmailAppPassword) {
+    return nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      auth: { user: gmailUser, pass: gmailAppPassword },
+    });
   }
 
   const host = process.env.SMTP_HOST?.trim();
@@ -32,23 +43,95 @@ function createSmtpTransporter() {
   });
 }
 
+async function sendViaResend(params: {
+  apiKey: string;
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<EmailDeliveryResult> {
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${params.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `UniBus <${params.from}>`,
+        to: [params.to],
+        subject: params.subject,
+        text: params.text,
+        html: params.html,
+      }),
+    });
+
+    if (!res.ok) {
+      const bodyText = await res.text();
+      console.error(`[UniBus Email Error] Resend API ${res.status}:`, bodyText);
+      return {
+        sent: false,
+        mode: 'dev_preview',
+        to: params.to,
+        error: `Resend API error (${res.status}): ${bodyText}`,
+      };
+    }
+
+    return {
+      sent: true,
+      mode: 'resend',
+      to: params.to,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Resend request failed';
+    console.error(`[UniBus Email Error] Resend request failed for ${params.to}:`, err);
+    return {
+      sent: false,
+      mode: 'dev_preview',
+      to: params.to,
+      error: msg,
+    };
+  }
+}
+
 async function sendEmail(params: {
   to: string;
   subject: string;
   text: string;
   html: string;
 }): Promise<EmailDeliveryResult> {
-  const transporter = createSmtpTransporter();
-  const from = process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim() || 'no-reply@unibus.app';
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const from =
+    process.env.EMAIL_FROM?.trim() ||
+    process.env.SMTP_FROM?.trim() ||
+    process.env.SMTP_USER?.trim() ||
+    process.env.GMAIL_USER?.trim() ||
+    (resendKey ? 'onboarding@resend.dev' : 'no-reply@unibus.app');
 
+  if (resendKey) {
+    return sendViaResend({
+      apiKey: resendKey,
+      from,
+      to: params.to,
+      subject: params.subject,
+      text: params.text,
+      html: params.html,
+    });
+  }
+
+  const transporter = createSmtpTransporter();
   if (!transporter) {
-    console.info(
-      `[UniBus Email Preview] SMTP not configured. Would send to=${params.to} subject="${params.subject}"\n${params.text}`
+    const configMsg =
+      'Email provider not configured. Set RESEND_API_KEY, GMAIL_USER + GMAIL_APP_PASSWORD, or SMTP_HOST + SMTP_USER + SMTP_PASS.';
+    console.warn(
+      `[UniBus Email Preview] ${configMsg} Target=${params.to} Subject="${params.subject}"\n${params.text}`
     );
     return {
       sent: false,
       mode: 'dev_preview',
       to: params.to,
+      error: configMsg,
     };
   }
 

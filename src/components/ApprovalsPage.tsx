@@ -139,7 +139,7 @@ export function ApprovalsPage({ collegeId }: { collegeId: string }) {
         const emailTarget = res.emailDelivery?.to || editingStudent.email || 'registered email';
         const baseMsg = res.emailDelivery?.sent
           ? `Approved ${editingStudent.rollNumber}. Temporary password emailed to ${emailTarget}.`
-          : `Approved ${editingStudent.rollNumber}. Email preview prepared for ${emailTarget}.`;
+          : `Approved ${editingStudent.rollNumber}, but email was NOT sent to ${emailTarget}${res.emailDelivery?.error ? ` (${res.emailDelivery.error})` : ''}.`;
         setApprovalNotice(
           res.devTemporaryPassword
             ? `${baseMsg} Dev Temporary Password: ${res.devTemporaryPassword}`
