@@ -1217,7 +1217,7 @@ export class ApiClient {
     return this.request<{
       ok: boolean;
       maskedEmail: string;
-      emailDelivery: { sent: boolean; mode: 'resend' | 'smtp' | 'dev_preview'; to: string; error?: string };
+      emailDelivery: { sent: boolean; mode: 'brevo' | 'resend' | 'smtp' | 'dev_preview'; to: string; error?: string };
       devPreviewCode?: string;
     }>('/api/auth/forgot-password/request', { method: 'POST', body: JSON.stringify(payload) }, false);
   }
@@ -1313,7 +1313,7 @@ export class ApiClient {
       id?: string;
       approvalStatus?: string;
       enrolmentNo?: string;
-      emailDelivery?: { sent: boolean; mode: 'resend' | 'smtp' | 'dev_preview'; to: string; error?: string } | null;
+      emailDelivery?: { sent: boolean; mode: 'brevo' | 'resend' | 'smtp' | 'dev_preview'; to: string; error?: string } | null;
       devTemporaryPassword?: string;
     }>(`/api/admin/approvals/students/${encodeURIComponent(studentId)}`, {
       method: 'POST',

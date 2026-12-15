@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer';
 
 export interface EmailDeliveryResult {
   sent: boolean;
-  mode: 'resend' | 'smtp' | 'dev_preview';
+  mode: 'brevo' | 'resend' | 'smtp' | 'dev_preview';
   to: string;
   error?: string;
 }
@@ -20,6 +20,9 @@ function createSmtpTransporter() {
       host: 'smtp.gmail.com',
       port: 465,
       secure: true,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
       auth: { user: gmailUser, pass: gmailAppPassword },
     });
   }
@@ -39,8 +42,64 @@ function createSmtpTransporter() {
     host,
     port,
     secure,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
     auth: { user, pass },
   });
+}
+
+async function sendViaBrevo(params: {
+  apiKey: string;
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<EmailDeliveryResult> {
+  try {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': params.apiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: 'UniBus', email: params.from },
+        to: [{ email: params.to }],
+        subject: params.subject,
+        textContent: params.text,
+        htmlContent: params.html,
+      }),
+    });
+
+    if (!res.ok) {
+      const bodyText = await res.text();
+      console.error(`[UniBus Email Error] Brevo API ${res.status}:`, bodyText);
+      return {
+        sent: false,
+        mode: 'dev_preview',
+        to: params.to,
+        error: `Brevo API error (${res.status}): ${bodyText}`,
+      };
+    }
+
+    return {
+      sent: true,
+      mode: 'brevo',
+      to: params.to,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Brevo request failed';
+    console.error(`[UniBus Email Error] Brevo request failed for ${params.to}:`, err);
+    return {
+      sent: false,
+      mode: 'dev_preview',
+      to: params.to,
+      error: msg,
+    };
+  }
 }
 
 async function sendViaResend(params: {
@@ -101,6 +160,7 @@ async function sendEmail(params: {
   text: string;
   html: string;
 }): Promise<EmailDeliveryResult> {
+  const brevoKey = process.env.BREVO_API_KEY?.trim();
   const resendKey = process.env.RESEND_API_KEY?.trim();
   const from =
     process.env.EMAIL_FROM?.trim() ||
@@ -108,6 +168,17 @@ async function sendEmail(params: {
     process.env.SMTP_USER?.trim() ||
     process.env.GMAIL_USER?.trim() ||
     (resendKey ? 'onboarding@resend.dev' : 'no-reply@unibus.app');
+
+  if (brevoKey) {
+    return sendViaBrevo({
+      apiKey: brevoKey,
+      from,
+      to: params.to,
+      subject: params.subject,
+      text: params.text,
+      html: params.html,
+    });
+  }
 
   if (resendKey) {
     return sendViaResend({
